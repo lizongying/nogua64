@@ -1,5 +1,7 @@
 # nogua64
 
+[![nohub](https://img.shields.io/badge/nohub-nogua64-147a47)](https://lizongying.github.io/nohub/?package=nogua64@github.com/lizongying/nogua64)
+
 六十四卦编码（gua64）的 Nolang 实现。将任意字节流编码为由 64 个卦象字符组成的文本，
 并可解码、校验。
 
@@ -7,17 +9,50 @@
 
 参考实现：[go-gua64](https://github.com/lizongying/go-gua64)。
 
-## 快速开始
+## 安装
+
+已发布到 [nohub](https://lizongying.github.io/nohub/?package=nogua64@github.com/lizongying/nogua64)，
+可通过 `no` 命令安装可执行文件或导入为项目依赖。
+
+先安装 `no` 编译器（已安装可跳过）：
+
+```sh
+curl -fsSL https://lizongying.github.io/nolang/install.sh | sh
+```
+
+若 `$HOME/.local/bin` 不在 `PATH`，先加入：
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+安装可执行文件：
+
+```sh
+no install nogua64@github.com/lizongying/nogua64
+```
+
+安装后终端里直接运行 `nogua64`：
+
+```sh
+nogua64 -e 123
+# 输出: ䷽䷺䷎䷼
+```
+
+在 Nolang 项目中导入包：
+
+```sh
+no add nogua64@github.com/lizongying/nogua64
+```
+
+版本列表与更多信息见 nohub 页面：
+<https://lizongying.github.io/nohub/?package=nogua64@github.com/lizongying/nogua64>
+
+## 本地运行
 
 ```sh
 no run nogua64 -- -e 123
 # 输出: ䷽䷺䷎䷼
-```
-
-若尚无 `no` 编译器：
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/lizongying/nolang/main/install.sh | sh
 ```
 
 ## 命令行用法
