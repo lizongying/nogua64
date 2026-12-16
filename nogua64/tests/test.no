@@ -1,0 +1,78 @@
+; gua64 核心功能测试
+
+# /src/gua64
+
+; 整数加法，溢出按 0 兜底
+add = (a i64, b i64) (r i64) {
+    s = a + b
+    r = s: {
+        ok -> it
+
+        -> 0
+    }
+}
+
+; 记录一条断言结果，返回累计失败数
+check = (name str, cond bool, failed i64) (out i64) {
+    out = failed
+    {
+        cond -> print('PASS {name}')
+
+        -> {
+            print('FAIL {name}')
+            out = add(failed, 1)
+        }
+    }
+}
+
+; 字节数组切片转文本
+to-text = (data []byte) (out str) {
+    s = data.to-str()
+    out = s: {
+        ok -> it
+
+        -> ''
+    }
+}
+
+failed = 0
+
+failed = check('encode-empty', gua64.encode(''.to-bytes()) == '', failed)
+failed = check('decode-empty', to-text(gua64.decode('')) == '', failed)
+
+encoded = gua64.encode('123'.to-bytes())
+failed = check('encode-123', encoded == '䷽䷺䷎䷼', failed)
+
+guashed = '䷯䷬䷿䷶䷸䷬䷀䷌䷌䷎䷼䷲䷰䷳䷸䷘䷔䷭䷒〇'
+encoded-hello = gua64.encode('hello，世界'.to-bytes())
+failed = check('encode-hello', encoded-hello == guashed, failed)
+failed = check('decode-hello', to-text(gua64.decode(guashed)) == 'hello，世界', failed)
+
+failed = check('verify-empty', gua64.verify('') == true, failed)
+failed = check('verify-good', gua64.verify(guashed) == true, failed)
+failed = check('verify-bad', gua64.verify('䷯䷬䷿䷶abc') == false, failed)
+
+; 单字节与双字节边界
+failed = check('encode-single', gua64.encode('a'.to-bytes()) == '䷭䷆〇〇', failed)
+failed = check('roundtrip-single', to-text(gua64.decode(gua64.encode('a'.to-bytes()))) == 'a', failed)
+failed = check('roundtrip-two', to-text(gua64.decode(gua64.encode('ab'.to-bytes()))) == 'ab', failed)
+
+; 全 0..255 字节往返
+all []byte = with-cap(256)
+i = 0
+(i < 256) {
+    all.push(i)
+    i = add(i, 1)
+}
+round = gua64.decode(gua64.encode(all))
+same = round.len() == all.len() && all.eq(round, all.len())
+failed = check('roundtrip-all-bytes', same, failed)
+
+{
+    failed == 0 -> print('ALL TESTS PASSED')
+
+    -> {
+        print('SOME TESTS FAILED: {failed}')
+        exit(1)
+    }
+}

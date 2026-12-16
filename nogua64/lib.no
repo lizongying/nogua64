@@ -1,0 +1,4 @@
+; 导出声明
+@ /src/gua64.encode
+@ /src/gua64.decode
+@ /src/gua64.verify

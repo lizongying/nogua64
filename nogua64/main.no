@@ -1,0 +1,216 @@
+; 六十四卦编码命令行工具
+
+# /src/gua64
+
+VERSION = 'dev'
+
+; 字节数组转文本，非法 UTF-8 时兜底为空串
+bytes-to-text = (data []byte) (out str) {
+    s = data.to-str()
+    out = s: {
+        ok -> it
+
+        -> ''
+    }
+}
+
+; 整数加法，溢出按 0 兜底
+add = (a i64, b i64) (r i64) {
+    s = a + b
+    r = s: {
+        ok -> it
+
+        -> 0
+    }
+}
+
+; 读取命令行参数，越界返回空串
+arg-at = (i i64) (s str) {
+    args.get(i): {
+        ok -> s = it
+
+        -> _
+    }
+}
+
+; 读取文本文件，失败时 ok = false；空文件视为成功
+read-str-file = (path str) (content str, ok bool) {
+    r = fs.read-str(path)
+    r: {
+        ok -> {
+            content = it
+            ok = true
+        }
+
+        nil -> ok = true
+
+        err -> ok = false
+    }
+}
+
+; 读取二进制文件，失败时 ok = false；空文件视为成功
+read-bytes-file = (path str) (data []byte, ok bool) {
+    r = fs.read-bytes(path)
+    r: {
+        ok -> {
+            data = it
+            ok = true
+        }
+
+        nil -> ok = true
+
+        err -> ok = false
+    }
+}
+
+usage = () {
+    print('Usage: gua64 [options]')
+    print('  -e <str>       Input the string to be encoded')
+    print('  -d <str>       Input the string to be decoded')
+    print('  -v <str>       Input the string and judge whether it is gua64')
+    print('  -f             Indicate whether the input is a file')
+    print('  -o <path>      Specify the path of the output file')
+    print('  -h             Show help information')
+    print('  -version       Show version information')
+}
+
+run-cli = () {
+    argc = args.count()
+    is-file = false
+    e = ''
+    d = ''
+    v = ''
+    o = ''
+    i = 1
+    (i < argc) {
+        a = arg-at(i)
+        i = add(i, 1)
+        a == '-f' -> is-file = true
+        a == '-h' || a == '--help' -> {
+            usage()
+            exit(0)
+        }
+        a == '-version' || a == '--version' -> {
+            print('v{VERSION}')
+            exit(0)
+        }
+        a.starts-with('-e=') -> e = a[3..]
+        a.starts-with('-d=') -> d = a[3..]
+        a.starts-with('-v=') -> v = a[3..]
+        a.starts-with('-o=') -> o = a[3..]
+        a == '-e' -> {
+            e = arg-at(i)
+            i = add(i, 1)
+        }
+        a == '-d' -> {
+            d = arg-at(i)
+            i = add(i, 1)
+        }
+        a == '-v' -> {
+            v = arg-at(i)
+            i = add(i, 1)
+        }
+        a == '-o' -> {
+            o = arg-at(i)
+            i = add(i, 1)
+        }
+    }
+
+    ne = e.len-bytes() > 0
+    nd = d.len-bytes() > 0
+    nv = v.len-bytes() > 0
+    count = 0
+    ne -> count = add(count, 1)
+    nd -> count = add(count, 1)
+    nv -> count = add(count, 1)
+    count == 0 -> {
+        print('Error: Please provide either -e or -d or -v flag. Use -h for more information.')
+        exit(1)
+    }
+    count > 1 -> {
+        print('Error: Please provide only one of -e or -d or -v flag. Use -h for more information.')
+        exit(1)
+    }
+
+    ne -> {
+        input []byte = e.to-bytes()
+        is-file -> {
+            data, ok = read-bytes-file(e)
+            {
+                ok -> input = data
+
+                -> {
+                    print('Error: Failed to read file {e}.')
+                    exit(1)
+                }
+            }
+        }
+        result = gua64.encode(input)
+        {
+            o.len-bytes() > 0 -> {
+                w = fs.write-str(o, result)
+                w: {
+                    err -> {
+                        print('Error: Failed to write to file {o}.')
+                        exit(1)
+                    }
+
+                    -> print('Success: Saved to the file {o}')
+                }
+            }
+
+            -> print(result)
+        }
+    }
+
+    nd -> {
+        text = d
+        is-file -> {
+            content, ok = read-str-file(d)
+            {
+                ok -> text = content
+
+                -> {
+                    print('Error: Failed to read file {d}.')
+                    exit(1)
+                }
+            }
+            text = text.trim()
+        }
+        result = gua64.decode(text)
+        {
+            o.len-bytes() > 0 -> {
+                w = fs.write-bytes(o, result)
+                w: {
+                    err -> {
+                        print('Error: Failed to write to file {o}.')
+                        exit(1)
+                    }
+
+                    -> print('Success: Saved to the file {o}')
+                }
+            }
+
+            -> print(bytes-to-text(result))
+        }
+    }
+
+    nv -> {
+        text = v
+        is-file -> {
+            content, ok = read-str-file(v)
+            {
+                ok -> text = content
+
+                -> {
+                    print('Error: Failed to read file {v}.')
+                    exit(1)
+                }
+            }
+            text = text.trim()
+        }
+        print(gua64.verify(text))
+    }
+}
+
+run-cli()

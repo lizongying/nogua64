@@ -1,0 +1,171 @@
+; 六十四卦编码（gua64）
+; 将任意字节流编码为 64 个卦象字符组成的文本，并可反解、校验。
+
+GUA = '䷁䷖䷇䷓䷏䷢䷬䷋䷎䷳䷦䷴䷽䷷䷞䷠䷆䷃䷜䷺䷧䷿䷮䷅䷭䷑䷯䷸䷟䷱䷛䷫䷗䷚䷂䷩䷲䷔䷐䷘䷣䷕䷾䷤䷶䷝䷰䷌䷒䷨䷻䷼䷵䷥䷹䷉䷊䷙䷄䷈䷡䷍䷪䷀'
+PAD = '〇'
+
+; 整数加法，溢出按 0 兜底
+add = (a i64, b i64) (r i64) {
+    s = a + b
+    r = s: {
+        ok -> it
+
+        -> 0
+    }
+}
+
+; 整数乘法，溢出按 0 兜底
+mul = (a i64, b i64) (r i64) {
+    s = a * b
+    r = s: {
+        ok -> it
+
+        -> 0
+    }
+}
+
+; 安全读取字节，越界返回 0
+byte-at = (data []byte, i i64) (v byte) {
+    data[i]: {
+        ok -> v = it
+
+        -> _
+    }
+}
+
+; 安全读取整型，越界返回 0
+val-at = (data []i64, i i64) (v i64) {
+    data[i]: {
+        ok -> v = it
+
+        -> _
+    }
+}
+
+; 编码：字节流 -> 卦象文本，不足三个字节以“〇”补齐
+encode = (input []byte) (out str) {
+    g = GUA
+    gb = g.to-bytes()
+    p = PAD
+    pb = p.to-bytes()
+    n = input.len()
+    ob []byte = with-cap(add(mul(n, 4), 12))
+    i = 0
+    (i < n) {
+        b0 = byte-at(input, i)
+        idx1 = b0 >> 2
+        k1 = mul(idx1, 3)
+        ob.push(byte-at(gb, k1))
+        ob.push(byte-at(gb, add(k1, 1)))
+        ob.push(byte-at(gb, add(k1, 2)))
+        i == add(n, -1) -> {
+            idx2 = (b0 & 3) << 4
+            k2 = mul(idx2, 3)
+            ob.push(byte-at(gb, k2))
+            ob.push(byte-at(gb, add(k2, 1)))
+            ob.push(byte-at(gb, add(k2, 2)))
+            ob.push(byte-at(pb, 0))
+            ob.push(byte-at(pb, 1))
+            ob.push(byte-at(pb, 2))
+            ob.push(byte-at(pb, 0))
+            ob.push(byte-at(pb, 1))
+            ob.push(byte-at(pb, 2))
+            i = add(i, 3)
+            continue
+        }
+        b1 = byte-at(input, add(i, 1))
+        idx3 = ((b0 & 3) << 4) | (b1 >> 4)
+        k3 = mul(idx3, 3)
+        ob.push(byte-at(gb, k3))
+        ob.push(byte-at(gb, add(k3, 1)))
+        ob.push(byte-at(gb, add(k3, 2)))
+        i == add(n, -2) -> {
+            idx4 = (b1 & 15) << 2
+            k4 = mul(idx4, 3)
+            ob.push(byte-at(gb, k4))
+            ob.push(byte-at(gb, add(k4, 1)))
+            ob.push(byte-at(gb, add(k4, 2)))
+            ob.push(byte-at(pb, 0))
+            ob.push(byte-at(pb, 1))
+            ob.push(byte-at(pb, 2))
+            i = add(i, 3)
+            continue
+        }
+        b2 = byte-at(input, add(i, 2))
+        idx5 = ((b1 & 15) << 2) | (b2 >> 6)
+        k5 = mul(idx5, 3)
+        ob.push(byte-at(gb, k5))
+        ob.push(byte-at(gb, add(k5, 1)))
+        ob.push(byte-at(gb, add(k5, 2)))
+        idx6 = b2 & 63
+        k6 = mul(idx6, 3)
+        ob.push(byte-at(gb, k6))
+        ob.push(byte-at(gb, add(k6, 1)))
+        ob.push(byte-at(gb, add(k6, 2)))
+        i = add(i, 3)
+    }
+    out = ob.to-str(): {
+        ok -> it
+
+        -> ''
+    }
+}
+
+; 将一个三字节卦象字符映射为 0..63；非卦象字符（含“〇”）返回 255
+gua-value = (gb []byte, ib []byte, off i64) (v i64) {
+    v = 255
+    k <- [0..64): {
+        k3 = mul(k, 3)
+        eq = byte-at(ib, off) == byte-at(gb, k3) && byte-at(ib, add(off, 1)) == byte-at(gb, add(k3, 1)) && byte-at(ib, add(off, 2)) == byte-at(gb, add(k3, 2))
+        eq -> {
+            v = k
+            break
+        }
+    }
+}
+
+; 解码：卦象文本 -> 字节流
+decode = (input str) (out []byte) {
+    g = GUA
+    gb = g.to-bytes()
+    ib = input.to-bytes()
+    nb = ib.len()
+    vals []i64 = with-cap(add(nb, 1))
+    i = 0
+    (add(i, 3) <= nb) {
+        vals.push(gua-value(gb, ib, i))
+        i = add(i, 3)
+    }
+    m = vals.len()
+    ob []byte = with-cap(m)
+    j = 0
+    (j < m) {
+        add(j, 4) <= m -> {
+            b0 = val-at(vals, j)
+            b1 = val-at(vals, add(j, 1))
+            b2 = val-at(vals, add(j, 2))
+            b3 = val-at(vals, add(j, 3))
+            ob.push((b0 << 2) | (b1 >> 4))
+            b2 != 255 -> ob.push((b1 << 4) | (b2 >> 2))
+            b3 != 255 -> ob.push((b2 << 6) | b3)
+        }
+        j = add(j, 4)
+    }
+    out = ob
+}
+
+; 校验：文本是否只由卦象字符或“〇”组成
+verify = (input str) (ok bool) {
+    ok = true
+    c <- input: {
+        {
+            (c >= 0x4dc0 && c <= 0x4dff) || c == 0x3007 -> {
+            }
+
+            -> {
+                ok = false
+                break
+            }
+        }
+    }
+}

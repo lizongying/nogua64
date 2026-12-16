@@ -1,0 +1,51 @@
+name: Test
+
+# nogua64 自检：setup-nolang 下载自带 LLVM 的 no（无需 opt/llc），
+# 然后编译、运行 nogua64 并执行 tests 下的测试；同时打包 <tool>-ast.zip，
+# 把可执行文件和 AST 包上传为 CI 制品。push / PR / 手动触发。
+# 模板由 nobootstrap 生成，项目名已自动替换。
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-nolang
+        with:
+          version: latest
+          flavor: embedded
+
+      - name: Verify toolchain
+        run: no version
+
+      - name: Build nogua64
+        run: |
+          mkdir -p dist
+          no build -o dist/nogua64 nogua64
+
+      - name: Pack nogua64 AST
+        run: no pack -o dist/nogua64-ast.zip nogua64
+
+      - name: Upload executable and AST package
+        uses: actions/upload-artifact@v7
+        with:
+          name: nogua64-linux-amd64
+          path: |
+            dist/nogua64
+            dist/nogua64-ast.zip
+          if-no-files-found: error
+
+      - name: Run nogua64
+        run: no run nogua64 -- -e 123
+
+      - name: Run tests
+        run: no test nogua64/tests
